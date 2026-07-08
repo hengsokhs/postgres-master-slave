@@ -1,1 +1,32 @@
 version: "3.8"
+
+services:
+    pg-master:
+        image: postgres:16
+        container_name: pg-master
+        environment:
+            POSTGRES_USER: dbuser
+            POSTGRES_PASSWORD: dbpass
+            POSTGRES_DB: appdb
+        ports:
+            - "5430:5432"
+        volumes:
+            - master-data:/var/lab/postgresql/data
+            - ./master-init:docker-entrypoint-initdb.sql
+        command: >
+            postgres -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 -c hot_standby=on
+
+    pg-replica:
+        image: postgres:16
+        container_name: pg-replica
+        ports:
+            - "5431:5432"
+        volumns:
+            - replica-data:/var/lib/postgresql/data
+        depends_on:
+            - pg-master
+        entrypoint:
+            bash -c "
+            if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+                echo 'Waiting for master...';
+                until PGPASSWORD=repl_pass pg_basebackup -h pg-master -p 5432 -u 
